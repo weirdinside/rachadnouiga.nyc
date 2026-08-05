@@ -173,6 +173,54 @@ export const projects: Project[] = [
   },
 ]
 
+export type Hobby = {
+  name: string
+  period: string
+  description: string
+  tags: string[]
+  /** set when the hobby has a page of its own — renders the card as a link */
+  to?: string
+}
+
+export const hobbies: Hobby[] = [
+  {
+    name: 'travel',
+    period: 'Ongoing',
+    to: '/travel',
+    description:
+      'Countries traced onto the globe, grouped by trip and coloured by what the place actually meant — lived in, family, visited, or just passed through.',
+    tags: ['Maps', 'Globe', 'Open the map →'],
+  },
+  {
+    name: 'language learning',
+    period: 'Ongoing',
+    description:
+      'Arabic to keep up with family, French because half the paperwork of Morocco is in it, and a slow attempt at Vietnamese that is going about as well as expected.',
+    tags: ['Arabic', 'French', 'Vietnamese'],
+  },
+  {
+    name: 'cooking & baking',
+    period: 'Ongoing',
+    description:
+      'Mostly North African home cooking, plus bread — the kind of hobby where the feedback loop is short and the failures are still edible.',
+    tags: ['Bread', 'Tagine', 'Fermentation'],
+  },
+  {
+    name: 'gardening',
+    period: 'Ongoing',
+    description:
+      'Container gardening at New York scale: herbs, chillies, and whatever tolerates a fire escape. An exercise in patience and in reading light.',
+    tags: ['Herbs', 'Chillies', 'Containers'],
+  },
+  {
+    name: 'film',
+    period: 'Ongoing',
+    description:
+      'Working through the canon slowly and badly out of order, with a heavy bias toward the seventies and anything shot on location. Repertory houses over streaming whenever the calendar allows.',
+    tags: ['Repertory', 'Seventies', 'World cinema'],
+  },
+]
+
 export const skillGroups: { label: string; items: string[] }[] = [
   {
     label: 'Languages',

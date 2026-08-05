@@ -12,12 +12,17 @@ const vertexShader = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPos;
+  varying vec3 vObjPos;
 
   void main() {
     // The map is stored flipped, so u has to be mirrored to put the continents
     // back the right way round; globeGeometry measures its longitude basis
     // against this same mirrored map.
     vUv = vec2(1.0 - uv.x, uv.y);
+    // Object space, which globeGeometry has already rotated onto the world axes.
+    // The country overlay derives its own lat/lon from this rather than reusing
+    // vUv, so it never has to care how the asset was authored.
+    vObjPos = position;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
     vWorldPos = worldPos.xyz;
@@ -39,10 +44,14 @@ const fragmentShader = /* glsl */ `
   uniform float uDim;
   uniform float uSaturation;
   uniform float uHighlight;
+  uniform sampler2D uOverlay;
+  uniform float uOverlayMix;
+  uniform float uLonSign;
 
   varying vec2 vUv;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPos;
+  varying vec3 vObjPos;
 
   // Classic recursive Bayer construction — cheap, and avoids the dynamic array
   // indexing that GLSL ES 1.00 will not allow.
@@ -63,6 +72,22 @@ const fragmentShader = /* glsl */ `
     vec2 uv = (floor(vUv * uTexels) + 0.5) / uTexels;
     vec3 albedo = texture2D(uMap, uv).rgb;
     albedo = saturate3(albedo, uSaturation);
+
+    // Countries visited. Derived from object space rather than vUv: globeGeometry
+    // has already rotated north to +Y and the prime meridian to +Z, so this is the
+    // inverse of its latLonToVector and owes nothing to the asset's own UVs.
+    // Blended before lighting so the fills posterise and catch the terminator
+    // exactly like land, instead of sitting on top as flat stickers.
+    if (uOverlayMix > 0.001) {
+      vec3 sphere = normalize(vObjPos);
+      float lat = degrees(asin(clamp(sphere.y, -1.0, 1.0)));
+      float lon = degrees(atan(sphere.x, sphere.z)) * uLonSign;
+      vec2 overlayUv = vec2(lon / 360.0 + 0.5, 0.5 - lat / 180.0);
+      // the same coarse grid the albedo snapped to, so fills line up with texels
+      overlayUv = (floor(overlayUv * uTexels) + 0.5) / uTexels;
+      vec4 overlay = texture2D(uOverlay, overlayUv);
+      albedo = mix(albedo, overlay.rgb, overlay.a * uOverlayMix);
+    }
 
     vec3 n = normalize(vWorldNormal);
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -108,6 +133,11 @@ export type DitherUniforms = {
   uDim: { value: number }
   uSaturation: { value: number }
   uHighlight: { value: number }
+  uOverlay: { value: THREE.Texture | null }
+  /** 0 on every route but travel, eased so the countries fade in as the globe settles */
+  uOverlayMix: { value: number }
+  /** sign of increasing longitude, measured by buildGlobeFrame */
+  uLonSign: { value: number }
 }
 
 export function createDitherMaterial(map: THREE.Texture) {
@@ -123,6 +153,9 @@ export function createDitherMaterial(map: THREE.Texture) {
     uDim: { value: 1 },
     uSaturation: { value: 1.25 },
     uHighlight: { value: 1.18 },
+    uOverlay: { value: null },
+    uOverlayMix: { value: 0 },
+    uLonSign: { value: 1 },
   }
 
   const material = new THREE.ShaderMaterial({

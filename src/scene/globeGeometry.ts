@@ -4,6 +4,12 @@ export type GlobeFrame = {
   geometry: THREE.BufferGeometry
   /** unit-radius direction for a real latitude/longitude, in globe-local space */
   latLonToVector: (latDeg: number, lonDeg: number) => THREE.Vector3
+  /**
+   * +1 or -1, whichever way this asset's longitude runs. Anything that inverts
+   * latLonToVector needs it — the country overlay shader and the click picker
+   * both do, so it travels with the frame rather than staying a local.
+   */
+  lonSign: number
 }
 
 function nearestVertexForUv(
@@ -94,5 +100,5 @@ export function buildGlobeFrame(scene: THREE.Object3D): GlobeFrame {
     )
   }
 
-  return { geometry, latLonToVector }
+  return { geometry, latLonToVector, lonSign }
 }

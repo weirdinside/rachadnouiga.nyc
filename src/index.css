@@ -60,7 +60,10 @@ body {
   overflow-x: hidden;
 }
 
-body[data-route='home'] {
+/* Both of these lay a fixed globe under a full-viewport overlay rather than a
+   scrolling text column, so neither should scroll. */
+body[data-route='home'],
+body[data-route='travel'] {
   overflow: hidden;
   height: 100dvh;
 }
@@ -264,22 +267,25 @@ a {
   align-items: flex-end;
 }
 
-.node:nth-child(1) {
+/* Each rail cascades top to bottom, the right one trailing the left by 30ms.
+   These are indexed by DOM order, which is navItems order — not rail order —
+   so they have to be re-mapped whenever an item changes side or slot. */
+.node:nth-child(1) { /* experience — left, top */
   animation-delay: 180ms;
 }
-.node:nth-child(2) {
+.node:nth-child(2) { /* education — left, middle */
   animation-delay: 240ms;
 }
-.node:nth-child(3) {
-  animation-delay: 300ms;
-}
-.node:nth-child(4) {
-  animation-delay: 210ms;
-}
-.node:nth-child(5) {
+.node:nth-child(3) { /* projects — right, middle */
   animation-delay: 270ms;
 }
-.node:nth-child(6) {
+.node:nth-child(4) { /* skills — left, bottom */
+  animation-delay: 300ms;
+}
+.node:nth-child(5) { /* contact — right, top */
+  animation-delay: 210ms;
+}
+.node:nth-child(6) { /* hobbies — right, bottom */
   animation-delay: 330ms;
 }
 
@@ -677,6 +683,33 @@ a {
   border-color: rgba(111, 214, 232, 0.35);
 }
 
+.tag--shipped {
+  color: var(--muted);
+  border-color: var(--line-strong);
+}
+
+/* A card that goes somewhere: the arrow is the only thing that says so. The
+   negative margin pulls the link back out over the card's own padding so the
+   whole tile is the hit area, not just the text inside it. */
+.card__link {
+  display: block;
+  margin: -1.75rem;
+  padding: 1.75rem;
+}
+
+.card__arrow {
+  flex: none;
+  color: var(--dim);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms ease;
+}
+
+.card:hover .card__arrow {
+  color: var(--accent);
+  transform: translateX(4px);
+}
+
 .chips {
   list-style: none;
   margin: 0;
@@ -802,6 +835,247 @@ a {
 .contact:hover .contact__arrow {
   opacity: 1;
   transform: translateX(0);
+}
+
+/* ---------------------------------------------------------------- travel */
+
+/* Same shape as .home: a full-viewport layer that lets pointer events fall
+   through to the globe, with only the furniture claiming them back. */
+.travel {
+  position: relative;
+  z-index: 2;
+  height: 100dvh;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: minmax(12rem, 17rem) 1fr minmax(14rem, 20rem);
+  grid-template-rows: auto 1fr auto;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 4vh, 3rem) clamp(1.5rem, 4vw, 3.5rem);
+}
+
+.travel__id {
+  grid-column: 1 / -1;
+  animation: rise 700ms 80ms both cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.travel__eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.travel__title {
+  margin: 0.5rem 0 0;
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.travel__note {
+  margin: 0.5rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.travel__foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+}
+
+.travel__back {
+  pointer-events: auto;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--dim);
+  transition: color 220ms ease;
+}
+
+.travel__back:hover {
+  color: var(--accent);
+}
+
+.triplist {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  animation: rise 700ms 180ms both cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trip {
+  pointer-events: auto;
+  appearance: none;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 0.35rem 0 0.35rem 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: inherit;
+  font: inherit;
+  transition:
+    border-color 220ms ease,
+    color 220ms ease;
+}
+
+.trip__title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.trip__period {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.trip:hover {
+  border-color: var(--line-strong);
+}
+
+.trip:hover .trip__title {
+  color: var(--accent);
+}
+
+.trip.is-active {
+  border-color: var(--accent);
+}
+
+.trip.is-active .trip__title {
+  color: var(--accent);
+}
+
+.blurb {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+  pointer-events: auto;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  padding: 1.5rem;
+  animation: rise 420ms both cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blurb__period {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.blurb__title {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 1.22rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.blurb__body {
+  margin: 0 0 1.1rem;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--muted);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.blurb__close {
+  margin-top: 1.1rem;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--dim);
+  transition: color 220ms ease;
+}
+
+.blurb__close:hover {
+  color: var(--accent);
+}
+
+.legend {
+  grid-column: 3;
+  grid-row: 3;
+  align-self: end;
+  pointer-events: auto;
+  animation: rise 700ms 300ms both cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.legend__title {
+  margin: 0 0 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.legend__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.legend__item {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.legend__swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  align-self: center;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.legend__label {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.legend__note {
+  font-size: 0.78rem;
+  color: var(--dim);
+}
+
+/* the little colour pip on a country chip in the compact trip list */
+.chip__dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  vertical-align: baseline;
 }
 
 /* ------------------------------------------------------------- statement */
@@ -936,6 +1210,18 @@ a {
 
   .contact__label {
     grid-column: 1 / -1;
+  }
+
+  /* Compact swaps the travel overlay for a scrolling card list, so the
+     full-viewport lock that suits the wide layout has to come back off. */
+  body[data-route='travel'] {
+    overflow-x: hidden;
+    overflow-y: auto;
+    height: auto;
+  }
+
+  .legend {
+    margin-top: 2.5rem;
   }
 }
 /* 

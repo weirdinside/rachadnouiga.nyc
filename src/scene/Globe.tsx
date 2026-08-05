@@ -4,8 +4,16 @@ import { useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { createDitherMaterial } from './ditherMaterial'
 import { buildGlobeFrame } from './globeGeometry'
+import {
+  createOverlayCanvas,
+  createOverlayTexture,
+  drawOverlay,
+} from './countryOverlay'
 import { navItems } from '../nav/navItems'
 import { labelAnchors, linkNodes, linkState } from '../nav/linkBridge'
+import { countries } from '../data/travel'
+import { pickCountry, pointToLatLon, tripForCountry } from '../travel/pickCountry'
+import type { CountryIndex } from '../travel/geo'
 
 const AXIS_X = new THREE.Vector3(1, 0, 0)
 const AXIS_Y = new THREE.Vector3(0, 1, 0)
@@ -14,6 +22,10 @@ const MAX_TILT = 0.62
 const ANCHOR_RADIUS = 1.004
 /** longitude facing the camera on first paint */
 const OPENING_LON = -52
+/** how much bigger the globe sits on the travel route than on home */
+const TRAVEL_SCALE = 1.32
+
+export type GlobeMode = 'home' | 'parked' | 'travel'
 
 export type DragState = {
   /** total pointer travel of the current gesture, in px */
@@ -25,11 +37,22 @@ export type DragState = {
 
 type GlobeProps = {
   drag: React.RefObject<DragState>
-  focused: boolean
+  mode: GlobeMode
   onSelect: () => void
+  /** country outlines, once the travel route has fetched them */
+  index: CountryIndex | null
+  selectedTripId: string | null
+  onSelectTrip: (id: string | null) => void
 }
 
-export function Globe({ drag, focused, onSelect }: GlobeProps) {
+export function Globe({
+  drag,
+  mode,
+  onSelect,
+  index,
+  selectedTripId,
+  onSelectTrip,
+}: GlobeProps) {
   const groupRef = useRef<THREE.Group>(null)
 
   const { scene } = useGLTF('/earth.glb')
@@ -61,6 +84,37 @@ export function Globe({ drag, focused, onSelect }: GlobeProps) {
   }, [map])
 
   useEffect(() => () => material.dispose(), [material])
+
+  useEffect(() => {
+    uniforms.uLonSign.value = frame.lonSign
+  }, [uniforms, frame])
+
+  // One canvas and one texture for the life of the scene; selection changes
+  // repaint it in place rather than allocating a new GPU texture each time.
+  const overlay = useMemo(() => {
+    const canvas = createOverlayCanvas()
+    return { canvas, texture: createOverlayTexture(canvas) }
+  }, [])
+
+  useEffect(() => () => overlay.texture.dispose(), [overlay])
+
+  // Bound up front, while the canvas is still blank. An unbound sampler2D reads
+  // as (0,0,0,1) — opaque black — so leaving this until the geo fetch lands would
+  // black the globe out for the whole of that first trip to /travel.
+  useEffect(() => {
+    uniforms.uOverlay.value = overlay.texture
+  }, [overlay, uniforms])
+
+  useEffect(() => {
+    if (!index) return
+    drawOverlay(overlay.canvas, index, selectedTripId)
+    overlay.texture.needsUpdate = true
+  }, [index, selectedTripId, overlay])
+
+  /** ISO codes worth hit-testing — the coloured ones, not all 177. */
+  const visited = useMemo(() => Object.keys(countries), [])
+
+  const inverse = useMemo(() => new THREE.Matrix4(), [])
 
   const anchors = useMemo(
     () =>
@@ -113,20 +167,37 @@ export function Globe({ drag, focused, onSelect }: GlobeProps) {
     scratch.spinQuat.setFromAxisAngle(AXIS_Y, spin.current)
     group.quaternion.copy(scratch.quat).multiply(scratch.spinQuat)
 
-    // Home keeps the globe centred; on wide windows every other route parks it
-    // off in the margin, clear of the text column.
+    // Home keeps the globe centred; travel centres it and pushes it larger still;
+    // on wide windows every other route parks it off in the margin, clear of the
+    // text column.
     const compact = size.width < 900
     const halfHeight =
       camera.position.z *
       Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2))
     const halfWidth = halfHeight * (size.width / size.height)
 
+    const parked = mode === 'parked'
+    const travel = mode === 'travel'
+
     // On compact widths there is no margin to park in, so the globe stays
     // centred and drops back into the background instead of moving aside.
-    const targetScale = focused ? 1 : compact ? 0.5 : 0.62
-    const targetX = focused || compact ? 0 : halfWidth * 0.78
-    const targetY = focused || compact ? 0 : halfHeight * 0.06
-    const targetDim = compact ? (focused ? 0.5 : 0.26) : focused ? 1 : 0.42
+    const targetScale = travel
+      ? compact
+        ? 1
+        : TRAVEL_SCALE
+      : parked
+        ? compact
+          ? 0.5
+          : 0.62
+        : 1
+    const targetX = parked && !compact ? halfWidth * 0.78 : 0
+    const targetY = parked && !compact ? halfHeight * 0.06 : 0
+    // Compact never gets full brightness: there the globe is always behind
+    // content rather than beside it, travel route included.
+    const targetDim = parked ? (compact ? 0.26 : 0.42) : compact ? 0.5 : 1
+    // The countries only come up once the globe is actually enlarged and centred —
+    // this shares the same easing, so the fade tracks the move rather than racing it.
+    const targetOverlay = travel ? 1 : 0
 
     // A deep link straight to a subpage should open with the globe already
     // parked rather than sliding in from the middle of the page.
@@ -135,6 +206,8 @@ export function Globe({ drag, focused, onSelect }: GlobeProps) {
       group.scale.setScalar(targetScale)
       group.position.set(targetX, targetY, 0)
       uniforms.uDim.value = targetDim
+      // uOverlayMix is deliberately left to ease from 0 even on a deep link, so
+      // the countries always arrive as a reveal rather than being there already.
     }
 
     const ease = 1 - Math.pow(0.0035, step)
@@ -146,6 +219,11 @@ export function Globe({ drag, focused, onSelect }: GlobeProps) {
     uniforms.uDim.value = THREE.MathUtils.lerp(
       uniforms.uDim.value,
       targetDim,
+      ease,
+    )
+    uniforms.uOverlayMix.value = THREE.MathUtils.lerp(
+      uniforms.uOverlayMix.value,
+      targetOverlay,
       ease,
     )
 
@@ -191,7 +269,34 @@ export function Globe({ drag, focused, onSelect }: GlobeProps) {
         material={material}
         onClick={(event) => {
           event.stopPropagation()
-          if (drag.current.distance < 6) onSelect()
+          // A drag that happens to end on the globe is not a click.
+          if (drag.current.distance >= 6) return
+
+          if (mode !== 'travel') {
+            onSelect()
+            return
+          }
+
+          const group = groupRef.current
+          if (!group || !index) return
+
+          // World hit -> globe-local -> real lat/lon, the same inverse the shader
+          // does per fragment.
+          inverse.copy(group.matrixWorld).invert()
+          const local = event.point.clone().applyMatrix4(inverse)
+          const { lat, lon } = pointToLatLon(
+            local.x,
+            local.y,
+            local.z,
+            frame.lonSign,
+          )
+
+          const iso = pickCountry(lon, lat, index, visited)
+          const trip = iso ? tripForCountry(iso) : null
+          // Clicking empty ocean clears; clicking a country with no trip leaves
+          // the current selection alone rather than blanking it confusingly.
+          if (trip) onSelectTrip(trip.id)
+          else if (!iso) onSelectTrip(null)
         }}
         onPointerOver={() => {
           document.body.style.cursor = 'grab'

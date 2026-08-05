@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useNavigate } from 'react-router-dom'
 import * as THREE from 'three'
 import { Globe } from './Globe'
-import type { DragState } from './Globe'
+import type { DragState, GlobeMode } from './Globe'
+import { useTravel } from '../travel/travelContext'
 
 function ResponsiveCamera() {
   const { camera, size } = useThree()
@@ -19,11 +20,15 @@ function ResponsiveCamera() {
 }
 
 type GlobeStageProps = {
-  focused: boolean
+  mode: GlobeMode
 }
 
-export function GlobeStage({ focused }: GlobeStageProps) {
+export function GlobeStage({ mode }: GlobeStageProps) {
   const navigate = useNavigate()
+  const { index, selectedTripId, select } = useTravel()
+  // Parked is the only mode where the globe is scenery rather than something to
+  // grab — home and travel are both interactive.
+  const interactive = mode !== 'parked'
   const drag = useRef<DragState>({
     distance: 0,
     spinVelocity: 0,
@@ -45,7 +50,7 @@ export function GlobeStage({ focused }: GlobeStageProps) {
   // divert pointerup away from the canvas, and r3f needs it to raise the click
   // that takes you to /special.
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!focused || detach.current) return
+    if (!interactive || detach.current) return
     pointer.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
     drag.current.distance = 0
     drag.current.dragging = true
@@ -85,7 +90,9 @@ export function GlobeStage({ focused }: GlobeStageProps) {
 
   return (
     <div
-      className={`stage${focused ? '' : ' stage--parked'}`}
+      className={`stage${mode === 'parked' ? ' stage--parked' : ''}${
+        mode === 'travel' ? ' stage--travel' : ''
+      }`}
       onPointerDown={handlePointerDown}
     >
       <div className="stage__glow" aria-hidden="true" />
@@ -98,8 +105,11 @@ export function GlobeStage({ focused }: GlobeStageProps) {
         <Suspense fallback={null}>
           <Globe
             drag={drag}
-            focused={focused}
-            onSelect={() => navigate('/special')}
+            mode={mode}
+            onSelect={() => navigate('/travel')}
+            index={index}
+            selectedTripId={selectedTripId}
+            onSelectTrip={select}
           />
         </Suspense>
       </Canvas>
